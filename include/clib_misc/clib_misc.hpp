@@ -219,3 +219,187 @@ namespace clib_misc::string {
         return res;
     }
 }
+
+namespace clib_misc::forms {
+    /// @brief Checks if forms of the given type keep their EditorID at runtime without PO3's Tweaks.
+    /// The game only registers a form for lookup by EditorID if the form can return its own, so this covers both.
+    /// @param type The form type. For a form class T, this is T::FORMTYPE.
+    /// @return true if the EditorID is natively available, false if PO3's Tweaks is required.
+    [[nodiscard]]
+    constexpr bool supports_edid_without_tweaks(const RE::FormType type) noexcept {
+        switch (type) {
+            case RE::FormType::Keyword:
+            case RE::FormType::LocationRefType:
+            case RE::FormType::Action:
+            case RE::FormType::Global:
+            case RE::FormType::HeadPart:
+            case RE::FormType::Race:
+            case RE::FormType::Cell:
+            case RE::FormType::WorldSpace:
+            case RE::FormType::Dialogue:
+            case RE::FormType::Quest:
+            case RE::FormType::Idle:
+            case RE::FormType::AnimatedObject:
+            case RE::FormType::ImageAdapter:
+            case RE::FormType::VoiceType:
+            case RE::FormType::MusicType:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// @brief Retrieves a form from its EditorID.
+    /// @tparam T The type of the form.
+    /// @param edid The EditorID.
+    /// @return The form (never null) if successful, an error otherwise.
+    template <typename T>
+    [[nodiscard]]
+    std::expected<T*, errors::ToFormError> form_from_edid(const std::string_view edid) noexcept {
+        using errors::ToFormError;
+        using Code = ToFormError::Code;
+
+        if constexpr (!supports_edid_without_tweaks(T::FORMTYPE)) {
+            static auto* tweaks = REX::W32::GetModuleHandleW(L"po3_Tweaks.dll");
+            if (!tweaks) {
+                return std::unexpected(ToFormError(Code::TweaksMissing));
+            }
+        }
+
+        auto* form = RE::TESForm::LookupByEditorID(edid);
+        if (!form) {
+            return std::unexpected(ToFormError(Code::FormNotFound));
+        }
+
+        auto* cast = skyrim_cast<T*>(form);
+        if (!cast) {
+            return std::unexpected(ToFormError(Code::WrongFormType));
+        }
+        return cast;
+    }
+
+    /// @brief Retrieves a form from its plugin and local FormID.
+    /// @tparam T The type of the form.
+    /// @param mod The plugin's file name, case insensitive.
+    /// @param id The local FormID, without the load order index. Up to 0xFFF for light plugins, 0xFFFFFF otherwise.
+    /// @return The form (never null) if successful, an error otherwise.
+    template <typename T>
+    [[nodiscard]]
+    std::expected<T*, errors::ToFormError> form_from_mod_and_id(const std::string_view mod, const RE::FormID id) noexcept {
+        using errors::ToFormError;
+        using Code = ToFormError::Code;
+
+        auto* dataHandler = RE::TESDataHandler::GetSingleton();
+        if (!dataHandler) {
+            return std::unexpected(ToFormError(Code::DataHandlerMissing));
+        }
+
+        const auto* file = dataHandler->LookupModByName(mod);
+        if (!file) {
+            return std::unexpected(ToFormError(Code::PluginNotLoaded));
+        }
+
+        if (id > (file->compileIndex == 0xFE ? 0xFFFu : 0xFFFFFFu)) {
+            return std::unexpected(ToFormError(Code::FormIDOutOfRange));
+        }
+
+        auto* form = dataHandler->LookupForm(id, mod);
+        if (!form) {
+            return std::unexpected(ToFormError(Code::FormNotFound));
+        }
+
+        auto* cast = skyrim_cast<T*>(form);
+        if (!cast) {
+            return std::unexpected(ToFormError(Code::WrongFormType));
+        }
+        return cast;
+    }
+
+    /// @brief Retrieves the form that a parsed string represents.
+    /// @tparam T The type of the form.
+    /// @param parsed The parsed string, see string::get_parsed_string.
+    /// @return The form (never null) if successful, an error otherwise.
+    template <typename T>
+    [[nodiscard]]
+    std::expected<T*, errors::ToFormError> form_from_parsed_string(const string::ParsedString& parsed) noexcept {
+        if (!parsed._edid.empty()) {
+            return form_from_edid<T>(parsed._edid);
+        }
+        return form_from_mod_and_id<T>(parsed._mod, parsed._id);
+    }
+
+    /// @brief Retrieves the form that a string represents.
+    /// @tparam T The type of the form.
+    /// @param str The string: an EditorID, or a plugin and local FormID separated by `|`, in either order.
+    /// @return The form (never null) if successful, an error otherwise.
+    template <typename T>
+    [[nodiscard]]
+    std::expected<T*, errors::ToFormError> form_from_string(const std::string_view str) noexcept {
+        using errors::ToFormError;
+        using Code = ToFormError::Code;
+        using ParseCode = errors::ToParsedStringError::Code;
+
+        const auto parsed = string::get_parsed_string(str);
+        if (!parsed) {
+            switch (parsed.error().Get()) {
+                case ParseCode::EmptyString: return std::unexpected(ToFormError(Code::EmptyString));
+                case ParseCode::MalformedString: return std::unexpected(ToFormError(Code::MalformedString));
+                case ParseCode::TooManyDelimiters: return std::unexpected(ToFormError(Code::TooManyDelimiters));
+                case ParseCode::MissingModName: return std::unexpected(ToFormError(Code::MissingModName));
+                case ParseCode::NoFormID: return std::unexpected(ToFormError(Code::NoFormID));
+                case ParseCode::FormIDOutOfRange: return std::unexpected(ToFormError(Code::FormIDOutOfRange));
+                default: std::unreachable();
+            }
+        }
+        return form_from_parsed_string<T>(*parsed);
+    }
+
+    /// @brief Describes a form for printing, as `Plugin.esp|0x800 (KYWD) - Name`.
+    /// The name is the EditorID if available, otherwise the display name. If both are empty, only `Plugin.esp|0x800` is returned.
+    /// Forms created at runtime use `Temporary Form` as their plugin.
+    /// @param form The form. May be null.
+    /// @return The description, or `NONE` if the form is null.
+    [[nodiscard]]
+    inline std::string pretty_print(const RE::TESForm* form) {
+        if (!form) {
+            return "NONE";
+        }
+
+        constexpr auto getSource = [](const RE::TESForm* a_form) -> std::string {
+            const auto id = a_form->GetFormID();
+            if ((id & 0xFF000000u) == 0xFF000000u) {
+                return std::format("Temporary Form|0x{:X}", id & 0xFFFFFFu);
+            }
+
+            const auto* file = a_form->GetFile(0);
+            if (!file) {
+                return std::format("Runtime Form|0x{:08X}", id);
+            }
+            return std::format("{}|0x{:X}", std::string_view(file->fileName), id & (file->IsLight() ? 0xFFFu : 0xFFFFFFu));
+        };
+
+        constexpr auto getName = [](const RE::TESForm* a_form) -> std::string_view {
+            const char* name = nullptr;
+            if (supports_edid_without_tweaks(a_form->GetFormType())) {
+                name = a_form->GetFormEditorID();
+            }
+            else if (static auto* tweaks = REX::W32::GetModuleHandleW(L"po3_Tweaks.dll"); tweaks) {
+                static const auto func = reinterpret_cast<const char* (*)(std::uint32_t)>(
+                    REX::W32::GetProcAddress(tweaks, "GetFormEditorID"));
+                name = func ? func(a_form->GetFormID()) : nullptr;
+            }
+
+            if (!name || !*name) {
+                name = a_form->GetName();
+            }
+            return name ? name : "";
+        };
+
+        const auto source = getSource(form);
+        const auto name = getName(form);
+        if (name.empty()) {
+            return std::format("{} ({})", source, RE::FormTypeToString(form->GetFormType()));
+        }
+        return std::format("{} ({}) - {}", source, RE::FormTypeToString(form->GetFormType()), name);
+    }
+}

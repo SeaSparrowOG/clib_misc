@@ -96,4 +96,69 @@ namespace clib_misc::errors {
     private:
         Code _code;
     };
+
+    class ToFormError
+    {
+    public:
+        enum class Code
+        {
+            EmptyString,
+            MalformedString,
+            TooManyDelimiters,
+            MissingModName,
+            NoFormID,
+            FormIDOutOfRange,
+
+            PluginNotLoaded,
+            FormNotFound,
+            WrongFormType,
+            TweaksMissing,
+            DataHandlerMissing
+        };
+
+        ToFormError() = delete;
+        constexpr explicit ToFormError(const Code code) noexcept : _code(code) {}
+
+        constexpr ToFormError(const ToFormError&) noexcept = default;
+        constexpr ToFormError(ToFormError&&) noexcept = default;
+        constexpr ToFormError& operator=(const ToFormError&) noexcept = default;
+        constexpr ToFormError& operator=(ToFormError&&) noexcept = default;
+        constexpr ~ToFormError() noexcept = default;
+
+        [[nodiscard]]
+        constexpr const Code Get() const noexcept {
+            return _code;
+        }
+
+        [[nodiscard]]
+        std::string_view ToString() const {
+            switch (_code) {
+                case Code::EmptyString: return "Empty String";
+                case Code::MalformedString: return "Malformed String";
+                case Code::TooManyDelimiters: return "Too Many Delimiters";
+                case Code::MissingModName: return "Missing Mod Name";
+                case Code::NoFormID: return "No FormID";
+                case Code::FormIDOutOfRange: return "FormID Out of Range";
+                case Code::PluginNotLoaded: return "Plugin Not Loaded";
+                case Code::FormNotFound: return "Form Not Found";
+                case Code::WrongFormType: return "Wrong Form Type";
+                case Code::TweaksMissing: return "PO3's Tweaks Missing";
+                case Code::DataHandlerMissing: return "Data Handler Missing";
+                default: std::unreachable();
+            }
+        }
+
+        [[nodiscard]]
+        constexpr bool IsFatal() const noexcept {
+            switch(_code) {
+                case Code::PluginNotLoaded:
+                case Code::FormNotFound:
+                    return false;
+            }
+            return true;
+        }
+
+    private:
+        Code _code;
+    };
 }
