@@ -2,7 +2,7 @@
 
 #include "defines.hpp"
 
-namespace clib_json::errors {
+namespace clib_misc::errors {
     class ToNumError
     {
     public:

@@ -68,7 +68,7 @@ namespace clib_misc::string {
         const std::string_view ext, 
         const char delimiter = '.') noexcept 
     {
-        const auto pos = str.find(delimiter);
+        const auto pos = str.rfind(delimiter);
         if (pos == std::string_view::npos) {
             return false;
         }
@@ -79,6 +79,16 @@ namespace clib_misc::string {
         }
 
         return ascii_str_lowercase_equal(str.substr(pos + 1u), ext);
+    }
+
+    /// @brief Checks if the given string is a plugin's file name (.esm, .esl, or .esp), case insensitive.
+    /// @param str The string.
+    /// @return true if the string is a plugin name, false otherwise.
+    [[nodiscard]]
+    constexpr bool is_mod_name(const std::string_view str) noexcept {
+        return has_extension(str, "esm") ||
+            has_extension(str, "esl") ||
+            has_extension(str, "esp");
     }
 
     enum class base
