@@ -117,7 +117,9 @@ if(CLIB_MISC_BUILD_TESTS)
     )
 
     target_link_libraries(clib_misc_tests
-        PRIVATE clib_misc::clib_misc
+        PRIVATE
+            clib_misc::clib_misc
+            CommonLibSSE::CommonLibSSE
     )
 
     add_test(
