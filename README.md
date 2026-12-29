@@ -47,8 +47,8 @@ Non-throwing alternative to ClibUtil's `to_num` function.
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO SeaSparrowOG/clib_misc
-    REF 1
-    SHA512 1
+    REF d240db28cd6f63dfb8e5e894b304922e37cec8a0d81adfc99b9f20176b37cb2d
+    SHA512 053f4e7c47046cd258d8b8d9d87c5079390c782363bfff7d92302c0c019c73cedd67fb2069cebff89f4412b5f793477dd7024906d618d094cd4f769d344dc085
     HEAD_REF main
 )
 
