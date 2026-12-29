@@ -1,5 +1,11 @@
 #pragma once
 
+#if !__has_include(<RE/Skyrim.h>)
+#error "clib_misc requires CommonLibSSE, which the consuming project must provide. Make sure its include directory is available to this target."
+#endif
+
+#include <RE/Skyrim.h>
+
 #include <algorithm>
 #include <charconv>
 #include <cmath>
